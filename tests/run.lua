@@ -425,6 +425,24 @@ local function section_10()
     state.cvars.SpellQueueWindow = "400"
     ns.RefreshAll()
     clean("spell queue switched on and off")
+    -- Spell names have their own font (player request, 2026-12-20).
+    local function fontOf(text)
+        local probe = CreateFrame("Frame"):CreateFontString(nil, "OVERLAY")
+        ns.Style.SetFont(probe, 12, text)
+        return (probe:GetFont())
+    end
+    local oldFont = ns.db.style.font
+    ns.db.style.font = "inter"
+    check(ns.db.style.textFont == "default" and fontOf(true) == ns.Media.TextFont() and fontOf(false) == ns.Media.Font("inter"),
+        "name font: the game's font by default, whatever the number font is")
+    ns.db.style.textFont = "fira"
+    check(fontOf(true) == ns.Media.Font("fira") and fontOf(false) == ns.Media.Font("inter"), "name font: its own choice")
+    ns.db.style.textFont = "lsm:Gone"
+    check(fontOf(true) == ns.Media.TextFont(), "name font: a font that is gone falls back to the game's")
+    ns.db.style.textFont = "default"
+    ns.db.style.font = oldFont
+    ns.RefreshAll()
+    clean("name font")
     ns.UI.ShowPageByKey("appearance")
     local general
     for _, entry in ipairs(ns.UI.Sidebar()) do

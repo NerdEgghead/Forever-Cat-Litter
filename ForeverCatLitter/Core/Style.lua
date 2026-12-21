@@ -141,10 +141,11 @@ function Style.Inset(region, frame, thickness)
     region:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -thickness, thickness)
 end
 
--- Font for numbers (the player's choice) or, with `text` true, for words in the client language.
+-- Font for numbers (style.font) or, with `text` true, for spell names (style.textFont; player
+-- request, 2026-12-20). They are separate because most fonts lack some languages' characters.
 function Style.SetFont(fontString, size, text)
     local style = ns.db.style
-    local path = text and ns.Media.TextFont() or ns.Media.Font(style.font)
+    local path = ns.Media.Font(text and (style.textFont or "default") or style.font)
     local flags = style.fontOutline or ""
     local ok = pcall(fontString.SetFont, fontString, path, size, flags)
     if not ok or not fontString:GetFont() then

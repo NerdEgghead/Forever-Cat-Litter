@@ -341,9 +341,10 @@ end)
 ---------------------------------------------------------------------------------------------------
 UI.ExtendPage("general", function(page)
     local L = ns.L
-    page:Header(L["TEXTURES AND FONTS"], L["The bars' texture and the numbers' font"])
+    page:Header(L["TEXTURES AND FONTS"], L["The bars' texture, and the fonts for numbers and spell names"])
     page:Dropdown(L["Bar texture"], "style.barTexture", ns.Media.BarOptions, nil, "bar")
-    page:Dropdown(L["Number font"], "style.font", ns.Media.FontOptions, L["Used for numbers. Words always use the game's font so every language displays."])
+    page:Dropdown(L["Number font"], "style.font", ns.Media.FontOptions, L["Used for numbers. Spell names have their own font below."])
+    page:Dropdown(L["Spell name font"], "style.textFont", ns.Media.FontOptions, L["Spell names on the cast bar and the tracked bars (tracked bars: after a reload). Pick a font that has your language's characters, or names show as boxes; Game Default always works."])
     page:Slider(L["Font size"], "style.fontSize", 8, 24, 1, "%d")
     page:Dropdown(L["Font outline"], "style.fontOutline", Choices("", "None (shadow)", "OUTLINE", "Outline", "THICKOUTLINE", "Thick outline"))
 

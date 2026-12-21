@@ -174,13 +174,14 @@ function M.Font(key)
     local entry = Find(M.fonts, key)
     if entry and entry.path then
         -- A Latin-only font would show boxes for Chinese text on a Chinese client: numbers are fine,
-        -- so the choice is honoured; names and labels use M.TextFont instead.
+        -- so the choice is honoured; spell names have their own setting (style.textFont), "default"
+        -- unless the player picks another.
         return entry.path
     end
     return STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
 end
 
--- Font for text that may contain the client's language (spell names, labels).
+-- The game's font for the client's language (options window, labels, and the fallback).
 function M.TextFont()
     return STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
 end

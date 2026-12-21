@@ -100,6 +100,7 @@ ns.DEFAULTS = {
     style = {
         barTexture = "smooth",
         font = "default",
+        textFont = "default", -- spell names; "default" is the game's font for the client language
         fontSize = 12,
         fontOutline = "OUTLINE", -- "" | OUTLINE | THICKOUTLINE
         borderSize = 1,

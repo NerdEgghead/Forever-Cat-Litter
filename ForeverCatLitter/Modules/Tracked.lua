@@ -253,7 +253,7 @@ local function Signature(key)
             cfg.showTime, cfg.showStacks, Style.Color(cfg.color) }
     end
     for _, value in ipairs({ db.icons.shape, db.icons.overlay, db.icons.tenthsBelow, db.icons.countdownSize,
-        db.style.barTexture, db.style.font, db.style.fontSize, db.style.borderSize }) do
+        db.style.barTexture, db.style.font, db.style.textFont, db.style.fontSize, db.style.borderSize }) do
         parts[#parts + 1] = value
     end
     for index, value in ipairs(parts) do

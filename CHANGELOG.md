@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.2
+
+- New setting: the font of spell names on the cast bar and the tracked bars (General and
+  Appearance > Textures and Fonts > Spell name font). It stays on the game's font until you
+  change it.
+
 ## 1.9.1
 
 - Moonfire and Insect Swarm timers show in every form that can cast them, caster form included,
