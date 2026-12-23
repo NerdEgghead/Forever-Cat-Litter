@@ -84,7 +84,10 @@ local function Update()
             bar:SetValue(current)
         end
     end
-    local mode = frame:GetHeight() >= 8 and cfg.text or "none"
+    -- From a height of 5, as the options say and as the resource bars do (player report,
+    -- 2026-12-23: below 8 the text was dropped). The setting, not GetHeight(), which a UI
+    -- scale can leave a hair under a whole number.
+    local mode = (cfg.height or 0) >= 5 and cfg.text or "none"
     if mode == "value" and current ~= nil then
         text:SetText(string.format("%d", current))
     elseif mode == "percent" then
@@ -109,7 +112,10 @@ function Health:Refresh()
     Style.Inset(bar, frame, inset)
     bar:SetStatusBarTexture(ns.Media.BarTexture(db.style.barTexture))
     bar:SetStatusBarColor(Style.Color(db.colors.health))
-    Style.SetFont(text, math.max(8, math.min(db.style.fontSize, cfg.height + 2)))
+    -- A low bar gets a smaller font, by the resource bars' rule (ResourceBars.lua).
+    local size = cfg.height >= 8 and math.max(8, math.min(db.style.fontSize, cfg.height + 2))
+        or math.min(math.max(8, db.style.fontSize - 3), cfg.height + 3)
+    Style.SetFont(text, size)
     Update()
 end
 

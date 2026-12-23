@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.9.3
+
+- Health bar: its text (value, percent, or both) now shows on a bar from 5 high, in a smaller
+  font, as the option says. Below 8 it used to show nothing.
+
 ## 1.9.2
 
 - New setting: the font of spell names on the cast bar and the tracked bars (General and

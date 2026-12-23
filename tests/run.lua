@@ -1210,6 +1210,15 @@ local function section_health_travel_shift()
     check(issecretvalue(HB.bar:GetValue()) and HB.text:GetText() ~= "", "health: secret health reaches the bar and the text")
     setCombat(false)
     state.healthValue = nil
+    -- 2026-12-23: a low bar (5-7) still shows its text, as the option says.
+    ns.db.health.height = 6
+    ns.RefreshAll()
+    check(HB.text:GetText() ~= "", "health: text shown on a bar 6 high")
+    ns.db.health.height = 4
+    ns.RefreshAll()
+    check(HB.text:GetText() == "", "health: no text below a height of 5")
+    ns.db.health.height = 8
+    ns.RefreshAll()
     -- An order saved before the health bar existed gets it in its default place.
     ns.db.hud.order = { "cdTop", "combo", "primary", "secondary", "cdBottom" }
     order = ns.modules.Layout.Order()
