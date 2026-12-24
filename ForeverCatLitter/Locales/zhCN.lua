@@ -28,6 +28,7 @@
 --
 -- Fingerprint: MiaoLitter-Elspeth-Kuron-GPL2
 -- ================================================================================================
+-- Modified 2026-12-23 for bear HUD tracking.
 -- Simplified Chinese. Keys are the English text; keep %s / %d and \n as they are.
 -- `python tools/locales.py` reports keys that are missing or no longer used.
 local ADDON, ns = ...
@@ -498,7 +499,7 @@ ns.RegisterLocale("zhCN", {
     ["From the wowsims Forever bear rotation. Track the abilities in the game's Cooldown Manager for their borders to show."] = "来自 wowsims Forever 熊坦循环。技能要在游戏冷却管理器里追踪，边框才会出现。",
     ["Enable hints (Bear Form)"] = "启用提示（熊形态）",
     ["Primal Bite: gold border when ready and rage is enough"] = "原始撕咬：就绪且怒气够时金色边框",
-    ["Maul: gold border at the rage threshold"] = "槌击：怒气达到门槛时金色边框",
+    ["Maul: green check when queued, gold border when you should queue it"] = "槌击：已排队时显示绿色勾号，建议排队时显示金色边框",
     ["While Primal Bite is ready, Maul waits until there is rage for both."] = "原始撕咬就绪时，要等怒气够两个技能才亮槌击。",
     ["Maul rage threshold"] = "槌击怒气门槛",
     ["Enrage: gold border when rage is short for Lacerate"] = "激怒：怒气不够割伤时金色边框",
@@ -687,6 +688,9 @@ ns.RegisterLocale("zhCN", {
     ["Faerie Fire's time left on the target on its icon, red border near the end. Anyone's counts, and Curse of Recklessness too (only one of them applies). The warning time is the one under Bear."] = "在精灵之火图标上显示目标身上的剩余时间，快结束时出红框。谁上的都算，鲁莽诅咒也算（两者只生效一个）。提醒秒数用熊形态那里的设置。",
     ["Faerie Fire and Demoralizing Roar: a green + in the corner of the icon when the one on the target isn't yours, or is another class's that takes the same place (Demoralizing Shout, Curse of Recklessness...)."] = "精灵之火和挫志咆哮：目标身上的不是你施放的，或者是别的职业占了同一个位置（挫志怒吼、鲁莽诅咒等）时，图标角上显示绿色 +。",
     ["Demoralizing Roar: time left on the target (Demoralizing Shout, Hex of Weakness, Demoralizing Screech and Vindication count too)"] = "挫志咆哮：目标身上的剩余时间（挫志怒吼、虚弱妖术、挫志尖啸和辩护也算）",
+    ["The Roar icon turns red when an enemy target has no attack power reduction."] = "当敌方目标没有降低攻击强度的减益时，挫志咆哮图标会变红。",
+    ["Greater Stoneshield Potion: armor buff time left"] = "强效石盾药水：护甲增益剩余时间",
+    ["In Bear Form, the potion icon dims when the armor buff expires."] = "熊形态下，护甲增益消失时，药水图标会变暗。",
     ["TIMERS ON THE TARGET"] = "目标身上的计时",
     ["Time left on the target, on the icon of the ability in your cooldown rows. These don't depend on the rotation hints below: each has its own switch."] = "目标身上的剩余时间，显示在冷却排里对应技能的图标上。这些不受下面循环提示开关的影响，各有各的开关。",
     ["Shifting Power's mark only when it's nearly ready"] = "变形之力的刻度只在快就绪时显示",

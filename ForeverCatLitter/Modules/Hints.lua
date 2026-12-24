@@ -28,6 +28,7 @@
 --
 -- Fingerprint: MiaoLitter-Elspeth-Kuron-GPL2
 -- ================================================================================================
+-- Modified 2026-12-23 for bear HUD tracking.
 -- Rotation hints. Not a priority queue and not a row of their own: a hint is a highlighted
 -- border on the cooldown icon of the ability it is about, plus tick marks on the main bar.
 -- Rules and default numbers follow the wowsims Forever rotations (docs/game-data.md). Every hint
@@ -53,9 +54,10 @@
 --          Remembered per NPC ID (from the GUID, when readable) until logout, else until the
 --          target changes. Owner, 2026-11-20.
 --
--- Aura timers (AuraContainer, one per aura, on its icon): Rip, Rake (cat); Lacerate, Demoralizing
--- Roar (bear); Faerie Fire in every form (each form its own switch); Moonfire, Insect Swarm (moonkin): time left and a red border near the
--- end. Eclipse (moonkin) is a gold border on Starfire for as long as its charges are up.
+-- Aura timers (AuraContainer, one per slot): Rip and Rake (cat), Lacerate and attack power
+-- reduction (bear), Faerie Fire (all forms), and Moonfire and Insect Swarm (caster and moonkin)
+-- show time left and a red border near expiry. Bear also tracks Greater Stoneshield on the player.
+-- Eclipse (moonkin) is a gold border on Starfire for as long as its charges are up.
 --
 -- A hint only shows if its ability is in one of the cooldown rows (track Rip, Rake, Ferocious Bite
 -- and Shifting Power in the game's Cooldown Manager, or add them to a custom list).
@@ -687,12 +689,13 @@ end
 Hints.UpdateAll = UpdateAll
 
 ---------------------------------------------------------------------------------------------------
--- Debuff timers on the target (AuraContainer). Created once per session, out of combat, at the
--- size of the icon they sit on. The button is transparent apart from the timer swipe, its numbers
--- and the expiry border, so the cooldown icon underneath stays visible.
+-- Aura timers (AuraContainer). Built out of combat at the size of the icon they sit on.
+-- The bear slots show the active aura's icon over the inactive icon. Other timers draw only
+-- the swipe, numbers and expiry border over their cooldown icons.
 ---------------------------------------------------------------------------------------------------
 local HAS_CONTAINER = C_XMLUtil and C_XMLUtil.GetTemplateInfo
     and C_XMLUtil.GetTemplateInfo("CustomAuraContainerTemplate") and true or false
+Hints.HasAuraContainer = HAS_CONTAINER
 
 -- form: where it shows (anyForm: every form, on(kind) decides); icons: spells whose cooldown icon
 -- it sits on (first found); filter: whose auras count; present: a border for as long as the aura is
@@ -723,8 +726,6 @@ local debuffs = {
             end
             return H().faerieFireIn[kind]
         end, window = function() return H().bear.debuffWindow end },
-    demoRoar = { form = "bear", shared = true, ranks = RANKS.DemoralizingRoar, icons = RANKS.DemoralizingRoar, filter = "HARMFUL",
-        on = function() return H().bear.demoRoar end, window = function() return H().bear.debuffWindow end },
     -- Moonfire and Insect Swarm: in every form that can cast them (game data, Core/Stances.lua:
     -- caster and moonkin), not moonkin only (player report, 2026-12-08: a caster-form balance
     -- spec saw the icons without the time left; owner: show them where they can be cast).
@@ -747,7 +748,14 @@ local function WithSameSlot(ranks, extra)
     return list
 end
 debuffs.faerieFire.ranks = WithSameSlot(RANKS.FaerieFire, S.SAME_SLOT.FaerieFire)
-debuffs.demoRoar.ranks = WithSameSlot(RANKS.DemoralizingRoar, S.SAME_SLOT.DemoralizingRoar)
+local bearTimers = {
+    demoRoar = { shared = true, ranks = WithSameSlot(RANKS.DemoralizingRoar, S.SAME_SLOT.DemoralizingRoar),
+        filter = "HARMFUL", window = function() return H().bear.debuffWindow end,
+        sortMethod = AuraContainerSortMethod and AuraContainerSortMethod.ExpirationOnly,
+        sortDirection = AuraContainerSortDirection and AuraContainerSortDirection.Reverse },
+    stoneshield = { ranks = { S.GREATER_STONESHIELD }, unit = "player", filter = "HELPFUL" },
+}
+local bearSlots = {}
 
 for _, debuff in pairs(debuffs) do
     debuff.holder = CreateFrame("Frame", nil, anyForm)
@@ -819,7 +827,7 @@ local function InitOthersButton(button, size)
     button.othersPlus = plus
 end
 
-local function InitButton(button, key, size, window, color, path, present, stacks)
+local function InitButton(button, key, size, window, color, path, present, stacks, paintIcon)
     button:SetSize(size, size)
     button:EnableMouse(false)
     for _, region in ipairs({ button:GetRegions() }) do
@@ -828,8 +836,18 @@ local function InitButton(button, key, size, window, color, path, present, stack
     for _, child in ipairs({ button:GetChildren() }) do
         child:SetAlpha(0)
     end
-    local cooldown = CreateFrame("Cooldown", nil, button, "CooldownFrameTemplate")
-    cooldown:SetAllPoints(button)
+    local face = button
+    if paintIcon then
+        -- The aura button covers the missing icon while the aura is up. Blizzard controls
+        -- when it is drawn, including when the target's aura data is secret.
+        face = CreateFrame("Frame", nil, button)
+        face:SetAllPoints(button)
+        Style.CreateIcon(face)
+        Style.ApplyIconLook(face)
+        button:SetIcon(face.texture)
+    end
+    local cooldown = CreateFrame("Cooldown", nil, face, "CooldownFrameTemplate")
+    cooldown:SetAllPoints(face)
     cooldown:SetDrawEdge(false)
     cooldown:SetReverse(true)
     -- The swipe takes the icons' shape (player report, 2026-11-25: round icons, square swipe).
@@ -858,7 +876,7 @@ local function InitButton(button, key, size, window, color, path, present, stack
     end
 
     -- The "about to expire" border: a FontString whose text is a texture, coloured by time left.
-    local curve = WarnCurve(window, color)
+    local curve = window and WarnCurve(window, color)
     if curve and button.SetDurationText and Enum.DurationTextBindingProperty then
         local overlay = CreateFrame("Frame", nil, button)
         overlay:SetAllPoints(button)
@@ -876,29 +894,29 @@ local function InitButton(button, key, size, window, color, path, present, stack
     end
 end
 
-local function EnsureContainer(key, size)
-    local debuff = debuffs[key]
+local function EnsureContainer(key, debuff, size)
     if debuff.container or not HAS_CONTAINER or ns.InCombat() then
         return
     end
-    local window = debuff.window()
+    local window = debuff.window and debuff.window()
     local color = debuff.present and ns.db.hints.glowColor or ns.db.hints.warnColor
     local path = RingPath()
-    local stacks = ns.db.hints.showStacks and true or false
+    local stacks = not debuff.paintIcon and ns.db.hints.showStacks and true or false
     local ok, err = pcall(function()
         local container = CreateFrame("AuraContainer", nil, debuff.holder, "CustomAuraContainerTemplate")
         container:SetSize(size, size)
         container:SetPoint("CENTER", debuff.holder, "CENTER", 0, 0)
         container:SetFrameLevel(debuff.holder:GetFrameLevel() + 2)
-        container:AddAuraGroup("main", debuff.present and "HELPFUL" or "HARMFUL", {
+        container:AddAuraGroup("main", debuff.filter, {
             initializeFrame = function(button)
-                local okInit, errInit = pcall(InitButton, button, key, size, window, color, path, debuff.present, stacks)
+                local okInit, errInit = pcall(InitButton, button, key, size, window, color, path,
+                    debuff.present, stacks, debuff.paintIcon)
                 if not okInit then
                     Problem("hints:", key, "button setup failed:", tostring(errInit))
                 end
             end,
-            sortMethod = AuraContainerSortMethod and AuraContainerSortMethod.Default,
-            sortDirection = AuraContainerSortDirection and AuraContainerSortDirection.Normal,
+            sortMethod = debuff.sortMethod or (AuraContainerSortMethod and AuraContainerSortMethod.Default),
+            sortDirection = debuff.sortDirection or (AuraContainerSortDirection and AuraContainerSortDirection.Normal),
         })
         container:SetFlowLayoutAnchorPoint("LEFT")
         container:SetFlowLayoutGrowthDirection(AnchorUtil.FlowDirection.Right, AnchorUtil.FlowDirection.Down)
@@ -933,8 +951,7 @@ local function EnsureContainer(key, size)
     end
 end
 
-local function ApplyContainer(key)
-    local debuff = debuffs[key]
+local function ApplyContainer(debuff)
     if not debuff.container then
         return
     end
@@ -964,7 +981,29 @@ local function ApplyContainer(key)
     end)
 end
 
+function Hints.PrepareBearTimer(key, icon)
+    if not HAS_CONTAINER then
+        return
+    end
+    local timer = bearSlots[icon]
+    if not timer then
+        timer = { holder = icon, paintIcon = true }
+        for field, value in pairs(bearTimers[key]) do
+            timer[field] = value
+        end
+        bearSlots[icon] = timer
+    end
+    EnsureContainer(key, timer, icon:GetWidth())
+    ApplyContainer(timer)
+    return timer.container ~= nil
+end
+
 function Hints.HasContainers()
+    for _, timer in pairs(bearSlots) do
+        if timer.container then
+            return true
+        end
+    end
     for _, debuff in pairs(debuffs) do
         if debuff.container then
             return true
@@ -976,6 +1015,16 @@ end
 -- True when a debuff timer was built with other numbers than the current ones; the buttons can't
 -- be changed after setup, so the options ask for a /reload then.
 function Hints.NeedsReload()
+    for icon, timer in pairs(bearSlots) do
+        if timer.container and icon:IsShown() and (
+            timer.builtWindow ~= (timer.window and timer.window())
+            or timer.builtShape ~= RingPath()
+            or timer.builtTenths ~= ns.db.icons.tenthsBelow
+            or timer.builtCountdown ~= ns.db.icons.countdownSize
+            or math.abs(timer.size - icon:GetWidth()) > 0.5) then
+            return true
+        end
+    end
     for _, debuff in pairs(debuffs) do
         if debuff.container and debuff.icon then
             if debuff.builtWindow ~= debuff.window() or debuff.builtShape ~= RingPath()
@@ -1035,8 +1084,8 @@ local function AnchorDebuffs()
                 end
             end
             if not ns.InCombat() then
-                EnsureContainer(key, icon:GetWidth())
-                ApplyContainer(key)
+                EnsureContainer(key, debuff, icon:GetWidth())
+                ApplyContainer(debuff)
             end
             debuff.holder:SetShown(debuff.anchoredTo == icon)
         end
@@ -1186,8 +1235,18 @@ function Hints:OnEnable()
     ns.On("PLAYER_TARGET_CHANGED", function()
         ResetBleedTarget()
         UpdateImmune()
-        for key in pairs(debuffs) do
-            ApplyContainer(key)
+        for _, debuff in pairs(debuffs) do
+            ApplyContainer(debuff)
+        end
+        for _, timer in pairs(bearSlots) do
+            if not timer.unit and timer.container then
+                -- A target swap may arrive without UNIT_AURA. Refresh the Blizzard containers
+                -- in place so they never carry the previous target's countdown to the new one.
+                pcall(timer.container.UpdateAllAuras, timer.container)
+                if timer.othersContainer then
+                    pcall(timer.othersContainer.UpdateAllAuras, timer.othersContainer)
+                end
+            end
         end
         UpdateAll()
         UpdateImmune()

@@ -927,6 +927,9 @@ local function section_bear_moonkin()
     check(defs.maul.frame.icon ~= nil and defs.enrage.frame.icon ~= nil and defs.frenzied.frame.icon ~= nil, "bear: Maul, Enrage, Frenzied Regeneration rings attached")
     check(defs.innervate.frame.icon == nil and defs.biteNotThere == nil, "bear: no moonkin rings in Bear Form")
     check(HF.ticks.maul:IsShown() and HF.ticks.primalBite:IsShown(), "bear: Maul and Primal Bite marks on the rage bar")
+    local maulMark = defs.maul.frame:GetRegions()
+    state.target = true
+    Mock.Fire("PLAYER_TARGET_CHANGED")
     setCombat(true)
     setPower(RAGE, 10, "RAGE")
     check(alphaOf(defs.primalBite.frame.ring) == 0 and alphaOf(defs.enrage.frame.ring) == 1, "bear: 10 rage: Enrage lit, Primal Bite dark")
@@ -935,7 +938,23 @@ local function section_bear_moonkin()
     check(alphaOf(defs.primalBite.frame.ring) == 1 and alphaOf(defs.enrage.frame.ring) == 0, "bear: 25 rage: Primal Bite lit")
     check(alphaOf(defs.maul.frame.ring) == 0 and HF.MaulRage() == 30, "bear: Primal Bite ready keeps rage for it (Maul at 30)")
     setPower(RAGE, 31, "RAGE")
-    check(alphaOf(defs.maul.frame.ring) == 1, "bear: Maul lit at 31 rage")
+    check(alphaOf(defs.maul.frame.ring) == 1 and not maulMark:IsShown(), "bear: unqueued Maul lit at 31 rage")
+    state.currentSpell = 6808
+    Mock.Fire("ACTIONBAR_UPDATE_STATE")
+    check(maulMark:IsVisible() and alphaOf(defs.maul.frame.ring) == 0, "bear: a queued Maul rank replaces the border with a check")
+    setPower(RAGE, 5, "RAGE")
+    check(maulMark:IsVisible(), "bear: the check remains when rage falls below the queue threshold")
+    state.targetDead = true
+    Mock.Fire("UNIT_FLAGS", "target")
+    check(not maulMark:IsVisible() and not defs.maul.frame:IsShown(), "bear: neither Maul indicator on a dead target")
+    state.targetDead = nil
+    state.currentSpell = nil
+    Mock.Fire("PLAYER_TARGET_CHANGED")
+    setPower(RAGE, 31, "RAGE")
+    check(not maulMark:IsShown() and alphaOf(defs.maul.frame.ring) == 1, "bear: recommendation returns after Maul is unqueued")
+    state.target = false
+    Mock.Fire("PLAYER_TARGET_CHANGED")
+    check(not defs.maul.frame:IsShown(), "bear: no Maul recommendation without a target")
     state.cooldowns[407995] = { isActive = true, isOnGCD = false }
     Mock.Fire("SPELL_UPDATE_COOLDOWN")
     Mock.Advance(0.05)
@@ -2467,7 +2486,6 @@ local function section_others_mark()
     local plus = others and others.__button and others.__button.othersPlus
     check(plus ~= nil and plus:GetText() == "+", "others: its button shows a +")
     check(others and others.__maxFrames == 1, "others: on by default")
-    check(hints.debuffs.demoRoar.shared == true, "others: Demoralizing Roar too (built once its icon is in a row)")
     check(hints.debuffs.rip.othersContainer == nil, "others: not on our own bleeds")
     local function has(list, id)
         for _, v in ipairs(list) do
@@ -2477,9 +2495,6 @@ local function section_others_mark()
         end
         return false
     end
-    check(has(hints.debuffs.demoRoar.ranks, 11556) and has(hints.debuffs.demoRoar.ranks, 19285)
-        and has(hints.debuffs.demoRoar.ranks, 440667) and has(hints.debuffs.demoRoar.ranks, 9898),
-        "others: Roar's timer counts Demoralizing Shout, Hex of Weakness and Vindication (same slot in the sim)")
     check(has(ff.ranks, 11717) and has(ff.ranks, 770), "others: Faerie Fire's timer counts Curse of Recklessness")
     ns.db.hints.othersMark = false
     Mock.Fire("PLAYER_TARGET_CHANGED")
@@ -2489,6 +2504,46 @@ local function section_others_mark()
     clean("others mark")
 end
 section_others_mark()
+
+local function section_bear_timers()
+    local row = ns.modules.Cooldowns.rows.cdTop
+    ns.db.cdTop.enabled = true
+    ns.db.cdTop.source = "custom"
+    ns.db.cdTop.list = {}
+    ns.db.cdBottom.enabled = false
+    ns.RefreshAll()
+    local roar, potion = row.timerIcons.demoRoar, row.timerIcons.stoneshield
+    check(not roar:IsShown() and not potion:IsShown(), "bear slots stay hidden in Cat Form")
+    setCombat(true)
+    state.target = true
+    setForm(8)
+    check(roar:IsShown() and potion:IsShown() and #row.entries == 0, "bear slots appear on a combat shift with an empty cooldown list")
+    local function container(icon, filter)
+        for _, child in ipairs({ icon:GetChildren() }) do
+            if child.__filter == filter then return child end
+        end
+    end
+    local debuff = container(roar, "HARMFUL")
+    local other = container(roar, "HARMFUL|!PLAYER")
+    local buff = container(potion, "HELPFUL")
+    check(debuff and debuff.__unit == "target" and debuff.__maxFrames == 1, "one AP reduction debuff on the target")
+    check(other and other.__unit == "target" and other.__maxFrames == 1, "another player's shared debuff still gets a plus")
+    local ids = debuff.__candidates.includeSpellIDs
+    check(ids[9898] and ids[11556] and ids[440667] and ids[19285], "AP slot filters Roar, Shout, Vindication and existing equivalents")
+    check(buff and buff.__unit == "player" and buff.__candidates.includeSpellIDs[17540], "Stoneshield watches the player's armor aura")
+    check(debuff.__button.__icon and debuff.__button.__durationCooldown and buff.__button.__icon and buff.__button.__durationCooldown,
+        "both active auras have a Blizzard icon and countdown binding")
+    check(roar.texture.__vertex[2] == 0.25 and potion.texture.__vertex[1] == 0.45, "inactive icons distinguish missing AP reduction from an inactive potion")
+    local rereads = debuff.__rereads or 0
+    state.target = false
+    Mock.Fire("PLAYER_TARGET_CHANGED")
+    Mock.Advance(0.05)
+    check(debuff.__rereads == rereads + 1 and roar.texture.__vertex[1] == 0.45, "target change refreshes AP aura and clears the warning")
+    setForm(1)
+    check(not roar:IsShown() and not potion:IsShown(), "bear slots disappear when leaving form")
+    clean("bear timers")
+end
+section_bear_timers()
 
 print(string.format("%d passed, %d failed", tally.passed, tally.failed))
 if tally.failed > 0 then

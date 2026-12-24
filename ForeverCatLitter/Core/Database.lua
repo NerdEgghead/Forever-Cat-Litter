@@ -28,6 +28,7 @@
 --
 -- Fingerprint: MiaoLitter-Elspeth-Kuron-GPL2
 -- ================================================================================================
+-- Modified 2026-12-23 for bear HUD tracking.
 -- Saved variables: profiles, per-character profile choice, global options, import/export.
 --
 -- ForeverCatLitterDB = {
@@ -293,7 +294,8 @@ ns.DEFAULTS = {
             lacerate = true, -- timer, red border when about to expire
             lacerateWindow = 3, -- the addon's own: the APL no longer refreshes Lacerate on a window
             faerieFire = true, -- timer on the target (anyone's), red border when about to expire
-            demoRoar = true, -- the same for Demoralizing Roar
+            demoRoar = true, -- shared attack power reduction timer and missing warning
+            stoneshield = true, -- Greater Stoneshield Potion armor buff
             debuffWindow = 3,
             defensives = true, -- Barkskin / Frenzied Regeneration when health is low
             barkskinHealth = GD.bear.barkskinHealth,

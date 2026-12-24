@@ -28,6 +28,7 @@
 --
 -- Fingerprint: MiaoLitter-Elspeth-Kuron-GPL2
 -- ================================================================================================
+-- Modified 2026-12-23 for bear HUD tracking.
 -- Swing timer: a thin line that fills from left to right until the next auto-attack. Cat, Bear and
 -- caster form by default (swing.showIn). Two places (swing.position):
 --   bottom  its own thin row at the bottom of the bars (block "swing"), so the main bar keeps only
@@ -36,10 +37,9 @@
 --   inside  inside the bottom of the main bar (no room taken; the 1.3 look).
 --
 -- Timing comes from the PLAYER_SWING event (duration, weapon slot); its duration is a plain number
--- in combat (Catnip, Swing.lua, verified in game). While Maul is queued the line takes the Maul
--- colour: C_Spell.IsCurrentSpell on Maul's name, re-read on ACTIONBAR_UPDATE_STATE and
--- CURRENT_SPELL_CAST_CHANGED (Catnip's approach). The line only animates while a swing counts
--- down; idle, it does no per-frame work.
+-- in combat (Catnip, Swing.lua, verified in game). The swing bar and Maul icon share the
+-- queue state from IsCurrentSpell, updated by the action bar and current spell events. The line
+-- only animates while a swing counts down.
 local ADDON, ns = ...
 if not ns.isDruid then
     return
@@ -65,7 +65,8 @@ back:SetTexture(ns.Media.WHITE)
 Swing.line = line
 
 local start, duration = 0, 0
-local maulQueued = false
+local MAUL_RANKS = ns.GameData.ranks.Maul
+local maulQueued -- nil until the queue state can be read
 
 local function OwnRow()
     local cfg = ns.db.swing
@@ -106,6 +107,9 @@ local function Color()
 end
 
 local function OnSwing(_, swingDuration)
+    if maulQueued then
+        C_Timer.After(0, Swing.UpdateMaul)
+    end
     if not line:IsShown() then
         return
     end
@@ -118,18 +122,47 @@ local function OnSwing(_, swingDuration)
 end
 Swing.OnSwing = OnSwing
 
-local function UpdateMaul()
-    local queued = false
-    local known = S.Known(ns.GameData.ranks.Maul[1])
-    local name = known and S.Name(known)
-    local IsCurrent = (C_Spell and C_Spell.IsCurrentSpell) or rawget(_G, "IsCurrentSpell")
-    if name and IsCurrent then
-        local ok, value = pcall(IsCurrent, name)
-        queued = ok and not ns.IsSecret(value) and value and true or false
+local function ReadCurrentSpell(isCurrent, spell)
+    if spell then
+        local ok, value = pcall(isCurrent, spell)
+        if ok and not ns.IsSecret(value) and type(value) == "boolean" then
+            return value
+        end
     end
+end
+
+local function ReadMaulQueue()
+    local modern = C_Spell and C_Spell.IsCurrentSpell
+    local isCurrent = modern or rawget(_G, "IsCurrentSpell")
+    local known = isCurrent and S.Known(MAUL_RANKS[1])
+    if not known then
+        return nil
+    end
+    local queued = ReadCurrentSpell(isCurrent, S.Name(known))
+    if queued == true or not modern then
+        return queued
+    end
+
+    -- A name lookup can resolve to the highest rank even if a lower rank was queued.
+    local readable = true
+    for _, spellID in ipairs(MAUL_RANKS) do
+        local current = ReadCurrentSpell(modern, spellID)
+        if current == true then
+            return true
+        end
+        readable = readable and current == false
+    end
+    if readable then
+        return false
+    end
+end
+
+local function UpdateMaul()
+    local queued = ReadMaulQueue()
     if queued ~= maulQueued then
         maulQueued = queued
         Color()
+        ns.Fire("MAUL_QUEUE_CHANGED")
     end
 end
 Swing.UpdateMaul = UpdateMaul
@@ -173,8 +206,13 @@ end
 function Swing:OnEnable()
     ns.RegisterBlock("swing", row, RowHeight)
     ns.On("PLAYER_SWING", OnSwing)
-    ns.On("ACTIONBAR_UPDATE_STATE", UpdateMaul)
-    ns.On("CURRENT_SPELL_CAST_CHANGED", UpdateMaul)
+    for _, event in ipairs({
+        "ACTIONBAR_UPDATE_STATE", "CURRENT_SPELL_CAST_CHANGED", "PLAYER_TARGET_CHANGED",
+        "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED",
+    }) do
+        ns.On(event, UpdateMaul)
+    end
+    UpdateMaul()
     ns.Listen("FORM_CHANGED", function()
         Swing:Refresh()
         UpdateMaul()

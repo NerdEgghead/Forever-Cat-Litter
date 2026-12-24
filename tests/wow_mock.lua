@@ -272,7 +272,9 @@ function Frame:AddAuraGroup(key, filter, options)
     if options and options.initializeFrame then
         -- Like the game's: no size of its own (CustomAuraButtonTemplate has none).
         local button = NewObject("AuraButton", self)
-        button.SetDurationCooldown = function() end
+        button.SetDurationCooldown = function(_, cooldown)
+            button.__durationCooldown = cooldown
+        end
         button.SetApplicationCount = function(_, fontString, opts)
             assert(fontString and fontString.SetText, "bad application count target")
             button.__stacks = fontString
@@ -357,6 +359,11 @@ function UnitName() return "Tester" end
 function UnitExists(unit) return unit == "player" or (unit == "target" and state.target) end
 function UnitCanAttack() return state.target end
 function UnitIsDead() return false end
+function UnitIsDeadOrGhost(unit) return unit == "target" and state.targetDead or false end
+function wipe(t)
+    for key in pairs(t) do t[key] = nil end
+    return t
+end
 function InCombatLockdown() return state.combat end
 function IsMounted() return false end
 function UnitAffectingCombat(unit) return state.unitCombat or state.combat or false end

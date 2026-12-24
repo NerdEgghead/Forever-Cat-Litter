@@ -28,6 +28,7 @@
 --
 -- Fingerprint: MiaoLitter-Elspeth-Kuron-GPL2
 -- ================================================================================================
+-- Modified 2026-12-23 for bear HUD tracking.
 -- Options pages. Each page is a function(page) using the PageBuilder (Widgets.lua). Text is read
 -- from L when the page is built, so the chosen language applies.
 local ADDON, ns = ...
@@ -576,7 +577,8 @@ UI.RegisterPage("hints", function() return ns.L["Rotation Hints"] end, function(
     page:Toggle(L["Pounce: time left on its bleed"], "hints.showPounce", L["The game's Cooldown Manager can't show it (the bleed is another spell than Pounce). Shows once Pounce is in a cooldown row (Cooldowns > Add from the druid list)."])
     page:Toggle(L["Lacerate: time left, red border when about to expire"], "hints.bear.lacerate")
     page:Slider(L["Lacerate warning (seconds left)"], "hints.bear.lacerateWindow", 1, 8, 0.5, "%.1f")
-    page:Toggle(L["Demoralizing Roar: time left on the target (Demoralizing Shout, Hex of Weakness, Demoralizing Screech and Vindication count too)"], "hints.bear.demoRoar")
+    page:Toggle(L["Demoralizing Roar: time left on the target (Demoralizing Shout, Hex of Weakness, Demoralizing Screech and Vindication count too)"], "hints.bear.demoRoar",
+        L["The Roar icon turns red when an enemy target has no attack power reduction."])
     page:Slider(L["Faerie Fire / Demoralizing Roar warning (seconds left)"], "hints.bear.debuffWindow", 1, 8, 0.5, "%.1f")
     page:Toggle(L["Moonfire: time left, red border when about to expire"], "hints.moonkin.moonfire")
     page:Toggle(L["Insect Swarm: time left, red border when about to expire"], "hints.moonkin.insectSwarm")
@@ -593,6 +595,8 @@ UI.RegisterPage("hints", function() return ns.L["Rotation Hints"] end, function(
     page:Color(L["Colour of the +"], "hints.othersColor", false)
 
     page:Header(L["AURA TIMERS"], L["Stack counts on the timers"])
+    page:Toggle(L["Greater Stoneshield Potion: armor buff time left"], "hints.bear.stoneshield",
+        L["In Bear Form, the potion icon dims when the armor buff expires."])
     page:Toggle(L["Show stacks with the time left"], "hints.showStacks", L["On every aura timer whose aura stacks, such as Lacerate. Shown from 2 stacks. Takes effect after a /reload."])
 
     page:Header(L["NO BLEEDS"], L["Marks enemies that don't take bleeds"])
@@ -633,7 +637,8 @@ UI.RegisterPage("hints", function() return ns.L["Rotation Hints"] end, function(
     page:Note(L["From the wowsims Forever bear rotation. Track the abilities in the game's Cooldown Manager for their borders to show."])
     page:Toggle(L["Enable hints (Bear Form)"], "hints.bear.enabled")
     page:Toggle(L["Primal Bite: gold border when ready and rage is enough"], "hints.bear.primalBite")
-    page:Toggle(L["Maul: gold border at the rage threshold"], "hints.bear.maul", L["While Primal Bite is ready, Maul waits until there is rage for both."])
+    page:Toggle(L["Maul: green check when queued, gold border when you should queue it"], "hints.bear.maul",
+        L["While Primal Bite is ready, Maul waits until there is rage for both."])
     page:Slider(L["Maul rage threshold"], "hints.bear.maulRage", 0, 60, 1, "%d", L["0: as soon as Maul is affordable. With Primal Bite ready, the border always waits for enough rage for both."])
     page:Toggle(L["Enrage: gold border when rage is short for Lacerate"], "hints.bear.enrage", L["Off by default: the wowsims bear rotation only uses Enrage before the pull."])
     page:Toggle(L["Barkskin and Frenzied Regeneration when health is low"], "hints.bear.defensives")

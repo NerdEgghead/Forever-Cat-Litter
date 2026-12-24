@@ -28,6 +28,7 @@
 --
 -- Fingerprint: MiaoLitter-Elspeth-Kuron-GPL2
 -- ================================================================================================
+-- Modified 2026-12-23 for bear HUD tracking.
 -- Druid spell data for WoW Forever. IDs come from the wowsims Forever database
 -- (sim/druid/spell_data_auto_gen.go, build 1.60.x); names are always read from the client, so
 -- nothing here is language dependent. See docs/game-data.md for the source of each fact.
@@ -67,6 +68,9 @@ S.OMEN_OF_CLARITY = 16864
 
 -- The Classic global cooldown spell; retail's 61304 doesn't exist on Forever.
 S.GCD = 29515
+
+-- The armor aura applied by Greater Stoneshield Potion.
+S.GREATER_STONESHIELD = 17540
 
 -- Abilities Clearcasting makes free, by form. The first known one is watched: its cost reads 0
 -- while Clearcasting is up, in combat too (see docs/api-notes.md, "Clearcasting through cost").
@@ -115,9 +119,7 @@ S.COOLDOWNS = {
     { id = 6795, row = "top", forms = "bear" }, -- Growl
     { id = 5211, row = "top", forms = "bear" }, -- Bash
     { id = 22842, row = "top", forms = "bear" }, -- Frenzied Regeneration
-    -- Demoralizing Roar: the game's Cooldown Manager offers it only as a tracked bar, never as an
-    -- icon (owner, 2026-11-23), so its timer had no icon to sit on. Offered in "Add from the druid
-    -- list" only: no row, so it is never shown by default (the Cooldown Manager is the source).
+    -- A manually added Demoralizing Roar icon can also host the bear attack power timer.
     { id = 99, forms = "bear" }, -- Demoralizing Roar
     { id = 5209, row = "bottom", forms = "bear" }, -- Challenging Roar
     { id = 408024, row = "bottom", forms = "feral" }, -- Survival Instincts

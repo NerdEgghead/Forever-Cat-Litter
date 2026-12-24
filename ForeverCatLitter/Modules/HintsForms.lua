@@ -28,6 +28,7 @@
 --
 -- Fingerprint: MiaoLitter-Elspeth-Kuron-GPL2
 -- ================================================================================================
+-- Modified 2026-12-23 for bear HUD tracking.
 -- Bear and moonkin hints: gold borders on cooldown icons, from the wowsims Forever bear
 -- (feralbear/apls/adaptive) and balance (balance/apls/default) rotations, plus marks on the main
 -- bar. Their aura timers (Lacerate, Faerie Fire, Demoralizing Roar, Moonfire, Insect Swarm,
@@ -35,9 +36,9 @@
 --
 --   Bear
 --     Primal Bite   ready and rage at its cost
---     Maul          affordable; while Primal Bite is ready, enough rage for both ("Maul leaves
---                   rage for a nearby Primal Bite"). Upstream PR 1256 dropped the 20 rage
---                   minimum; hints.bear.maulRage is the player's own extra floor (0 by default).
+--     Maul          check mark when queued; gold border when unqueued and affordable.
+--                   While Primal Bite is ready, reserve rage for both. The player's own
+--                   rage floor (hints.bear.maulRage) applies too.
 --     Enrage        ready and too little rage for Lacerate. Off by default: PR 1256 took Enrage
 --                   out of the priority list (prepull only).
 --     Barkskin      ready and health at or below 60%
@@ -150,6 +151,11 @@ for _, def in ipairs(DEFS) do
 end
 HF.defs = byKey
 
+local maulHint = byKey.maul
+local maulQueuedMark = maulHint.frame:CreateTexture(nil, "OVERLAY")
+maulQueuedMark:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
+maulQueuedMark:Hide()
+
 ---------------------------------------------------------------------------------------------------
 -- Curves (cached by their band; made out of combat where possible)
 ---------------------------------------------------------------------------------------------------
@@ -202,6 +208,22 @@ end
 ---------------------------------------------------------------------------------------------------
 -- Updates
 ---------------------------------------------------------------------------------------------------
+local function UpdateMaulState(frame)
+    local queued = ns.modules.Swing.MaulQueued()
+    local target = false
+    if UnitCanAttack("player", "target") then
+        local dead = UnitIsDeadOrGhost("target")
+        target = not ns.IsSecret(dead) and not dead
+    end
+    frame:SetShown(target and queued ~= nil)
+    maulQueuedMark:SetShown(target and queued == true)
+    if target and queued == false then
+        return true
+    end
+    frame.ring:SetAlpha(0)
+    return false
+end
+
 local function UpdateDef(def)
     local frame = def.frame
     if not frame.icon then
@@ -209,13 +231,22 @@ local function UpdateDef(def)
     end
     if ns.Forms.IsPreview() then
         frame:Show()
-        frame.ring:SetAlpha((def.key == "primalBite" or def.key == "innervate") and 1 or 0)
+        if def == maulHint then
+            maulQueuedMark:Hide()
+        end
+        frame.ring:SetAlpha((def == maulHint or def.key == "primalBite" or def.key == "innervate") and 1 or 0)
         return
     end
-    local ready = def.key == "maul" or Ready(def.spell)
-    frame:SetShown(ready)
-    if not ready then
-        return
+    if def == maulHint then
+        if not UpdateMaulState(frame) then
+            return
+        end
+    else
+        local ready = Ready(def.spell)
+        frame:SetShown(ready)
+        if not ready then
+            return
+        end
     end
     def.curve = CurveFor(def) or def.curve
     local value = Evaluate(def, def.curve)
@@ -323,6 +354,12 @@ local function Attachments()
     for _, def in ipairs(DEFS) do
         local icon = on and def.form == kind and def.on() and Hints.FindIcon(RANKS_OF[def.spell]) or nil
         Hints.Attach(def.frame, icon)
+        if def == maulHint and icon then
+            local size = math.max(12, math.floor(icon:GetWidth() * 0.5 + 0.5))
+            maulQueuedMark:SetSize(size, size)
+            maulQueuedMark:ClearAllPoints()
+            maulQueuedMark:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", -1, 1)
+        end
     end
     UpdateAll()
 end
@@ -356,7 +393,20 @@ local function OnHealth()
     UpdateMatching(IsHealth)
 end
 
+local function UpdateMaul()
+    UpdateDef(maulHint)
+end
+
 function HF:OnEnable()
+    ns.Listen("MAUL_QUEUE_CHANGED", UpdateMaul)
+    ns.On("PLAYER_TARGET_CHANGED", UpdateMaul)
+    for _, event in ipairs({ "UNIT_FLAGS", "UNIT_FACTION" }) do
+        ns.OnUnit(event, function(_, unit)
+            if unit == "target" then
+                UpdateMaul()
+            end
+        end, true)
+    end
     ns.OnUnit("UNIT_POWER_FREQUENT", OnPower)
     ns.OnUnit("UNIT_HEALTH", OnHealth)
     ns.OnUnit("UNIT_MAXHEALTH", OnHealth)

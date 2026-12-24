@@ -28,6 +28,7 @@
 --
 -- Fingerprint: MiaoLitter-Elspeth-Kuron-GPL2
 -- ================================================================================================
+-- Modified 2026-12-23 for bear HUD tracking.
 -- Cooldown rows: icons above (cdTop) and below (cdBottom) the bars. They replace Blizzard's
 -- Cooldown Manager display while keeping its settings as the source of what to show.
 --
@@ -58,7 +59,11 @@ local ROWS = {
     cdBottom = { native = "utility", catalogue = "bottom", up = false },
 }
 
-local rows = {} -- rowKey -> { holder, icons = {}, entries = {}, lines = 0 }
+local rows = {}
+local BEAR_TIMERS = {
+    { key = "demoRoar", id = ns.GameData.ranks.DemoralizingRoar[1] },
+    { key = "stoneshield", id = S.GREATER_STONESHIELD },
+}
 
 ---------------------------------------------------------------------------------------------------
 -- Entry lists
@@ -305,7 +310,7 @@ local function ApplyKeybinds()
     for _, rowKey in ipairs({ "cdTop", "cdBottom" }) do
         local row = rows[rowKey]
         for index, icon in ipairs(row.icons) do
-            local entry = row.entries[index]
+            local entry = row.displayEntries[index]
             local text = cfg.keybind and entry and entry.kind == "spell" and SpellKey(entry.id, mainPage)
             if text then
                 Style.SetFont(icon.keyText, cfg.keybindSize)
@@ -348,7 +353,7 @@ local function QueueKeybinds()
 end
 
 local function EntryTexture(entry)
-    if entry.kind == "spell" then
+    if entry.kind == "spell" or entry.timer then
         return S.Icon(entry.id)
     elseif entry.kind == "slot" then
         return GetInventoryItemTexture and GetInventoryItemTexture("player", entry.id)
@@ -555,6 +560,21 @@ local function UpdateItem(icon, entry)
 end
 
 local function UpdateIcon(icon, entry, cfg, look)
+    if entry.timer then
+        local enemy = entry.timer == "demoRoar" and UnitCanAttack("player", "target")
+        if enemy then
+            local dead = UnitIsDeadOrGhost("target")
+            enemy = not ns.IsSecret(dead) and not dead
+        end
+        icon.texture:SetDesaturated(true)
+        if enemy then
+            icon.texture:SetVertexColor(1, 0.25, 0.2)
+        else
+            icon.texture:SetVertexColor(0.45, 0.45, 0.45)
+        end
+        icon:SetAlpha(1)
+        return
+    end
     local onCooldown
     if ns.Forms.IsPreview() then
         onCooldown = icon.sampleCooldown and true or false
@@ -595,7 +615,7 @@ local function UpdateRow(rowKey)
     local cfg = ns.db.icons -- what an icon shows is the same in both rows
     local rowCfg = ns.db[rowKey]
     local look = rowCfg.ownAlpha and rowCfg or cfg -- opacity: the row's own when it has one
-    for index, entry in ipairs(row.entries) do
+    for index, entry in ipairs(row.displayEntries) do
         local icon = row.icons[index]
         if icon then
             UpdateIcon(icon, entry, cfg, look)
@@ -621,12 +641,34 @@ local function RowHeight(rowKey)
     return row.lines * cfg.size + (row.lines - 1) * cfg.gap
 end
 
-local function BuildRow(rowKey)
+-- Keep the icon frames with their aura containers across form and cooldown-list changes.
+-- Prepare them in other forms too, so the first shift to bear can be in combat.
+local function PrepareBearTimerIcons(row, size)
+    local hints = ns.modules.Hints
+    if ns.InCombat() or not hints.HasAuraContainer then
+        return
+    end
+    for _, timer in ipairs(BEAR_TIMERS) do
+        if ns.db.hints.bear[timer.key] then
+            local icon = row.timerIcons[timer.key]
+            if not icon then
+                icon = CreateIcon(row.holder)
+                icon.keyFrame:SetFrameLevel(icon:GetFrameLevel() + 10)
+                icon:Hide()
+                row.timerIcons[timer.key] = icon
+            end
+            icon:SetSize(size, size)
+            icon.timerReady = hints.PrepareBearTimer(timer.key, icon)
+        end
+    end
+end
+
+local function BuildRow(rowKey, entries)
     local row = rows[rowKey]
     local cfg = ns.db[rowKey]
     local holder = row.holder
-    local entries = cfg.enabled and BuildEntries(rowKey) or {}
-    row.entries = entries
+    row.displayEntries = entries
+    wipe(row.icons)
 
     local count = #entries
     local perRow = ROWS[rowKey].single and math.max(1, count) or math.max(1, cfg.perRow)
@@ -638,10 +680,18 @@ local function BuildRow(rowKey)
     holder:SetShown(count > 0)
 
     local preview = ns.Forms.IsPreview()
-    for index = 1, count do
-        local icon = row.icons[index] or CreateIcon(holder)
+    local ordinaryCount, visibleTimers = 0, {}
+    for index, entry in ipairs(entries) do
+        local icon
+        if entry.timer then
+            icon = row.timerIcons[entry.timer]
+            visibleTimers[entry.timer] = true
+        else
+            ordinaryCount = ordinaryCount + 1
+            icon = row.iconPool[ordinaryCount] or CreateIcon(holder)
+            row.iconPool[ordinaryCount] = icon
+        end
         row.icons[index] = icon
-        local entry = entries[index]
         local line = math.floor((index - 1) / perRow) -- 0 = nearest the bars
         local column = (index - 1) % perRow
         local inLine = math.min(perRow, count - line * perRow)
@@ -681,23 +731,67 @@ local function BuildRow(rowKey)
         end
         icon.onCooldown = nil
         -- Preview: every third icon shows a sample cooldown.
-        icon.sampleCooldown = preview and (index % 3 == 2)
+        icon.sampleCooldown = preview and not entry.timer and (index % 3 == 2)
         if icon.sampleCooldown then
             icon.cooldown:SetCooldown(GetTime() - 4, 20)
-        elseif preview then
+        elseif preview or entry.timer then
             icon.cooldown:Clear()
         end
         icon:Show()
     end
-    for index = count + 1, #row.icons do
-        row.icons[index]:Hide()
+    for index = ordinaryCount + 1, #row.iconPool do
+        row.iconPool[index]:Hide()
+    end
+    for key, icon in pairs(row.timerIcons) do
+        icon:SetShown(visibleTimers[key] == true)
     end
     UpdateRow(rowKey)
 end
 
+local function PlaceRoarTimer(entries)
+    local roarName = S.Name(BEAR_TIMERS[1].id)
+    for _, rowKey in ipairs({ "cdTop", "cdBottom" }) do
+        local icon = rows[rowKey].timerIcons.demoRoar
+        if icon and icon.timerReady then
+            for index, entry in ipairs(entries[rowKey]) do
+                if entry.kind == "spell" and roarName and S.Name(entry.id) == roarName then
+                    entries[rowKey][index] = { kind = "spell", id = entry.id, timer = "demoRoar" }
+                    return true
+                end
+            end
+        end
+    end
+    return false
+end
+
+local function BearTimerEntries(entries, fallback)
+    if ns.Forms.kind ~= "bear" or not fallback then
+        return
+    end
+    for _, timer in ipairs(BEAR_TIMERS) do
+        local icon = rows[fallback].timerIcons[timer.key]
+        if ns.db.hints.bear[timer.key] and (timer.key ~= "demoRoar" or not PlaceRoarTimer(entries))
+            and icon and icon.timerReady then
+            table.insert(entries[fallback], { kind = "aura", id = timer.id, timer = timer.key })
+        end
+    end
+end
+
 local function BuildAll()
-    BuildRow("cdTop")
-    BuildRow("cdBottom")
+    local display, fallback = {}, nil
+    for _, rowKey in ipairs({ "cdTop", "cdBottom" }) do
+        local row, cfg = rows[rowKey], ns.db[rowKey]
+        local entries = cfg.enabled and BuildEntries(rowKey) or {}
+        row.entries = entries
+        display[rowKey] = { unpack(entries) }
+        if cfg.enabled then
+            PrepareBearTimerIcons(row, cfg.size)
+            fallback = fallback or rowKey
+        end
+    end
+    BearTimerEntries(display, fallback)
+    BuildRow("cdTop", display.cdTop)
+    BuildRow("cdBottom", display.cdBottom)
     local wanted = {}
     if ns.db.hints.outOfRange then
         for _, rowKey in ipairs({ "cdTop", "cdBottom" }) do
@@ -723,7 +817,7 @@ function CD.FindIcon(name)
     for _, rowKey in ipairs({ "cdTop", "cdBottom" }) do
         local row = rows[rowKey]
         if row.holder:IsShown() then
-            for index, entry in ipairs(row.entries) do
+            for index, entry in ipairs(row.displayEntries) do
                 if entry.kind == "spell" and S.Name(entry.id) == name then
                     return row.icons[index], entry.id
                 end
@@ -779,7 +873,8 @@ for rowKey in pairs(ROWS) do
     local holder = CreateFrame("Frame", nil, ns.hud)
     holder:SetSize(240, 1)
     holder:Hide()
-    rows[rowKey] = { holder = holder, icons = {}, entries = {}, lines = 0 }
+    rows[rowKey] = { holder = holder, icons = {}, iconPool = {}, timerIcons = {},
+        entries = {}, displayEntries = {}, lines = 0 }
 end
 CD.rows = rows
 
@@ -795,6 +890,10 @@ function CD:OnEnable()
     }) do
         ns.On(event, QueueUpdate)
     end
+    for _, event in ipairs({ "UNIT_FLAGS", "UNIT_FACTION" }) do
+        ns.OnUnit(event, QueueUpdate, true)
+    end
+    ns.On("PLAYER_REGEN_ENABLED", QueueRebuild)
     ns.On("SPELLS_CHANGED", QueueRebuild)
     ns.On("PLAYER_EQUIPMENT_CHANGED", QueueRebuild)
     for _, event in ipairs({ "UPDATE_BINDINGS", "ACTIONBAR_SLOT_CHANGED", "UPDATE_BONUS_ACTIONBAR", "ACTIONBAR_PAGE_CHANGED" }) do
